@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web ke APK</title>
+<style>
+:root{--bg:#f1f4f9;--card:#fff;--ink:#162033;--mute:#68738a;--line:#dbe1ec;--acc:#2457f5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:20px 14px 48px}
+main{max-width:440px;margin:auto}
+h1{margin:0 0 4px;font-size:26px}
+p{margin:0;color:var(--mute);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:16px}
+label{display:block;font-weight:600;margin:14px 0 6px;font-size:14px}
+label:first-child{margin-top:0}
+input[type=url],input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit}
+.foto{display:flex;gap:14px;align-items:center}
+canvas{width:72px;height:72px;border-radius:18px;flex:none}
+input[type=file]{min-width:0;width:100%;font-size:13px}
+button,.dl{display:block;width:100%;margin-top:18px;padding:14px;border:0;border-radius:12px;background:var(--acc);color:#fff;font:600 16px system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.6}
+.dl{background:#138a52;margin-top:12px}
+#hasil,#proses,#awas{display:none}
+#awas{color:#b45309;margin-top:10px}
+.bar{height:10px;margin:12px 0;background:var(--line);border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .5s}
+#tahap{list-style:none;padding:0;margin:0;font-size:14px;color:var(--mute)}
+#tahap li::before{content:"○ "}
+#tahap li.jalan{color:var(--ink);font-weight:600}
+#tahap li.jalan::before{content:"⏳ "}
+#tahap li.selesai::before{content:"✅ "}
+#pesan{margin-top:10px;color:#c22;min-height:1em}
+.file{display:flex;gap:12px;align-items:center}
+.file img{width:48px;height:48px;border-radius:12px}
+.file b{display:block;word-break:break-all}
+ol{padding-left:20px;margin:8px 0 0;font-size:14px;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>Web ke APK</h1>
+<p>Masukkan link web, beri nama dan foto, lalu unduh aplikasinya.</p>
+
+<form class="card" id="form" novalidate>
+  <label for="url">Link web</label>
+  <input type="url" id="url" placeholder="https://contoh.com" autocomplete="off">
+  <label for="nama">Nama aplikasi</label>
+  <input type="text" id="nama" maxlength="30" placeholder="Aplikasi Saya">
+  <label for="foto">Foto profil / ikon aplikasi</label>
+  <div class="foto"><canvas id="ikon" width="192" height="192"></canvas><input type="file" id="foto" accept="image/*"></div>
+  <button id="buat">🚀 Deploy</button>
+  <p id="pesan" role="alert"></p>
+</form>
+
+<section class="card" id="proses" aria-live="polite">
+  <b id="judul"></b>
+  <div class="bar"><i id="isi"></i></div>
+  <ul id="tahap">
+    <li>Menyiapkan nama dan ikon</li>
+    <li>Membungkus file APK</li>
+    <li>Menandatangani aplikasi</li>
+    <li>Mengirim file</li>
+  </ul>
+</section>
+
+<section class="card" id="hasil">
+  <div class="file"><img id="hIkon" alt=""><div><b id="hNama"></b><p id="hInfo"></p></div></div>
+  <a class="dl" id="unduh">⬇ Unduh APK</a>
+  <p style="margin-top:10px">File terunduh otomatis. Kalau belum muncul, tekan tombol Unduh APK. Jika Chrome bertanya karena file APK, pilih tetap unduh.</p>
+  <p id="awas">Halaman ini dibuka di pratinjau atau di dalam aplikasi lain, jadi unduhan bisa diblokir. Buka lewat Chrome.</p>
+  <ol>
+    <li>Buka file APK yang sudah terunduh.</li>
+    <li>Izinkan "Instal aplikasi tidak dikenal" jika diminta.</li>
+    <li>Tekan Instal. Jika Play Protect memperingatkan, itu karena aplikasi ini tidak berasal dari Play Store.</li>
+  </ol>
+</section>
+</main>
+
+<script>
+const DEX_B64 = "ZGV4CjAzNQBv3jn5xLvWojfYe3LLpFY87r6HwZ4NE7O0BQAAcAAAAHhWNBIAAAAAAAAAACAFAAAdAAAAcAAAAAwAAADkAAAACgAAABQBAAABAAAAjAEAABIAAACUAQAAAQAAACQCAABwAwAARAIAAC4DAAA2AwAAOQMAAFEDAABsAwAAgQMAAJYDAAC4AwAA1gMAAPADAAAQBAAAHgQAADIEAAA1BAAAOQQAAD0EAABABAAASwQAAG0EAAB6BAAAggQAAIsEAACaBAAApAQAALQEAADKBAAA4AQAAPQEAAAGBQAAAgAAAAMAAAAEAAAABQAAAAYAAAAHAAAACAAAAAkAAAAKAAAACwAAAAwAAAAPAAAAAQAAAAUAAAAAAAAADAAAAAoAAAAAAAAADQAAAAoAAAD4AgAADQAAAAoAAAAAAwAADQAAAAoAAAAIAwAADQAAAAoAAAAQAwAADQAAAAoAAAAYAwAADQAAAAoAAAAgAwAADgAAAAoAAAAoAwAADwAAAAsAAAAAAAAACAAGABwAAAAAAAEAAAAAAAAAAQAVAAAAAAADABYAAAAAAAQAFwAAAAQAAQAAAAAABQAIABgAAAAFAAgAGQAAAAYAAgAAAAAABgAJABAAAAAGAAAAEgAAAAYAAQATAAAABgAHABQAAAAGAAUAGgAAAAYABgAbAAAABwABAAAAAAAIAAEAAAAAAAgAAQAVAAAACAADABYAAAAIAAAAAQAAAAAAAAAAAAAA/////wAAAAALBQAAAAAAAAEAAQABAAAAAAAAAAQAAABwEAAAAAAOAAMAAQABAAAAAAAAABAAAABUIAAAbhAIAAAACgE4AQYAbhAKAAAADgBvEAEAAgAOAAUAAgACAAAAAAAAAC4AAABvIAIAQwAiAAYAcCAHADAAWzAAAG4QCQAAAAwBEhJuIAYAIQBuIAUAIQAiAQcAcBAOAAEAbiANABAAIgEEAHAQBAABAG4gDAAQAG4gAwADABoBEQBuIAsAEAAOAAEAAAABAAAAAQAAAAIAAAABAAAAAwAAAAEAAAAEAAAAAQAAAAcAAAABAAAACQAAAAEAAAALAAY8aW5pdD4AAUwAFkxhbmRyb2lkL2FwcC9BY3Rpdml0eTsAGUxhbmRyb2lkL2NvbnRlbnQvQ29udGV4dDsAE0xhbmRyb2lkL29zL0J1bmRsZTsAE0xhbmRyb2lkL3ZpZXcvVmlldzsAIExhbmRyb2lkL3dlYmtpdC9XZWJDaHJvbWVDbGllbnQ7ABxMYW5kcm9pZC93ZWJraXQvV2ViU2V0dGluZ3M7ABhMYW5kcm9pZC93ZWJraXQvV2ViVmlldzsAHkxhbmRyb2lkL3dlYmtpdC9XZWJWaWV3Q2xpZW50OwAMTGFwcC93L01haW47ABJMamF2YS9sYW5nL1N0cmluZzsAAVYAAlZMAAJWWgABWgAJY2FuR29CYWNrACBmaWxlOi8vL2FuZHJvaWRfYXNzZXQvaW5kZXguaHRtbAALZ2V0U2V0dGluZ3MABmdvQmFjawAHbG9hZFVybAANb25CYWNrUHJlc3NlZAAIb25DcmVhdGUADnNldENvbnRlbnRWaWV3ABRzZXREb21TdG9yYWdlRW5hYmxlZAAUc2V0SmF2YVNjcmlwdEVuYWJsZWQAEnNldFdlYkNocm9tZUNsaWVudAAQc2V0V2ViVmlld0NsaWVudAADd2ViAAABAQIAAg+BgATEBBAB3AQBBIwFAAwAAAAAAAAAAQAAAAAAAAABAAAAHQAAAHAAAAACAAAADAAAAOQAAAADAAAACgAAABQBAAAEAAAAAQAAAIwBAAAFAAAAEgAAAJQBAAAGAAAAAQAAACQCAAABIAAAAwAAAEQCAAABEAAABwAAAPgCAAACIAAAHQAAAC4DAAAAIAAAAQAAAAsFAAAAEAAAAQAAACAFAAA=";
+const $ = id => document.getElementById(id);
+const te = new TextEncoder();
+
+/* ---------- util byte ---------- */
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
+const u8 = (...v) => new Uint8Array(v);
+const u16 = (...v) => { const o = new Uint8Array(v.length * 2), d = new DataView(o.buffer); v.forEach((x, i) => d.setUint16(i * 2, x, true)); return o; };
+const u32 = (...v) => { const o = new Uint8Array(v.length * 4), d = new DataView(o.buffer); v.forEach((x, i) => d.setUint32(i * 4, x >>> 0, true)); return o; };
+const u64 = n => u32(n, 0);
+const lp = (...a) => { const b = cat(...a); return cat(u32(b.length), b); };
+const pad4 = b => cat(b, new Uint8Array((4 - b.length % 4) % 4));
+const sha256 = async b => new Uint8Array(await crypto.subtle.digest("SHA-256", b));
+
+/* ---------- format biner Android ---------- */
+const chunk = (type, extraHead, body) => cat(u16(type, 8 + extraHead.length), u32(8 + extraHead.length + body.length), extraHead, body);
+
+function stringPool(list) {
+  const offs = [], parts = []; let n = 0;
+  for (const s of list) {
+    offs.push(n);
+    const b = new Uint8Array(s.length * 2 + 4), d = new DataView(b.buffer);
+    d.setUint16(0, s.length, true);
+    for (let i = 0; i < s.length; i++) d.setUint16(2 + i * 2, s.charCodeAt(i), true);
+    parts.push(b); n += b.length;
+  }
+  return chunk(0x0001, u32(list.length, 0, 0, 28 + list.length * 4, 0), cat(u32(...offs), pad4(cat(...parts))));
+}
+
+function manifest(pkg, label, versionCode) {
+  // Nama atribut yang punya ID resource harus berada di awal string pool
+  const attrs = {theme:0x01010000, label:0x01010001, icon:0x01010002, name:0x01010003, exported:0x01010010,
+    configChanges:0x0101001f, minSdkVersion:0x0101020c, versionCode:0x0101021b, versionName:0x0101021c,
+    targetSdkVersion:0x01010270, usesCleartextTraffic:0x010104ec};
+  const strs = Object.keys(attrs);
+  const s = x => { let i = strs.indexOf(x); if (i < 0) i = strs.push(x) - 1; return i; };
+  const NONE = 0xffffffff, NS = "http://schemas.android.com/apk/res/android";
+  const ns = s(NS), prefix = s("android");
+  const str = v => [3, s(v)], ref = v => [1, v], int = v => [0x10, v], hex = v => [0x11, v], bool = v => [0x12, v ? NONE : 0];
+  const out = [chunk(0x0100, u32(1, NONE), u32(prefix, ns))];
+  const open = (tag, list = []) => {
+    list.sort((a, b) => (attrs[a[0]] ?? 2 ** 32) - (attrs[b[0]] ?? 2 ** 32));
+    const body = list.map(([n, [t, v]]) => cat(u32(n in attrs ? ns : NONE, s(n), t === 3 ? v : NONE), u16(8), u8(0, t), u32(v)));
+    out.push(chunk(0x0102, u32(1, NONE), cat(u32(NONE, s(tag)), u16(20, 20, list.length, 0, 0, 0), ...body)));
+  };
+  const close = tag => out.push(chunk(0x0103, u32(1, NONE), u32(NONE, s(tag))));
+  const leaf = (tag, list) => { open(tag, list); close(tag); };
+
+  open("manifest", [["versionCode", int(versionCode)], ["versionName", str("1.0")], ["package", str(pkg)]]);
+  leaf("uses-sdk", [["minSdkVersion", int(24)], ["targetSdkVersion", int(34)]]);
+  leaf("uses-permission", [["name", str("android.permission.INTERNET")]]);
+  open("application", [["label", str(label)], ["icon", ref(0x7f010000)], ["usesCleartextTraffic", bool(true)]]);
+  open("activity", [["name", str("app.w.Main")], ["exported", bool(true)], ["theme", ref(0x0103000d)], ["configChanges", hex(0x0fb0)]]);
+  open("intent-filter");
+  leaf("action", [["name", str("android.intent.action.MAIN")]]);
+  leaf("category", [["name", str("android.intent.category.LAUNCHER")]]);
+  ["intent-filter", "activity", "application", "manifest"].forEach(close);
+  out.push(chunk(0x0101, u32(1, NONE), u32(prefix, ns)));
+
+  const ids = chunk(0x0180, u8(), u32(...Object.values(attrs)));
+  return chunk(0x0003, u8(), cat(stringPool(strs), ids, ...out));
+}
+
+function resources(pkg) {
+  const name = new Uint8Array(256);
+  for (let i = 0; i < Math.min(pkg.length, 127); i++) name[i * 2] = pkg.charCodeAt(i);
+  const types = stringPool(["mipmap"]), keys = stringPool(["icon"]);
+  const spec = chunk(0x0202, cat(u8(1, 0), u16(0), u32(1)), u32(0));
+  const config = cat(u32(64), new Uint8Array(60));
+  const type = chunk(0x0201, cat(u8(1, 0), u16(0), u32(1, 88), config),
+    cat(u32(0), u16(8, 0), u32(0), u16(8), u8(0, 3), u32(0)));
+  const pack = chunk(0x0200, cat(u32(0x7f), name, u32(288, 0, 288 + types.length, 0, 0)), cat(types, keys, spec, type));
+  return chunk(0x0002, u32(1), cat(stringPool(["res/icon.png"]), pack));
+}
+
+/* ---------- ZIP (tanpa kompresi, rata 4 byte) ---------- */
+const CRC = Array.from({length: 256}, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+const crc32 = b => { let c = ~0; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return (~c) >>> 0; };
+
+function zip(files) {
+  const body = [], dir = []; let off = 0;
+  for (const [path, data] of files) {
+    const n = te.encode(path), crc = crc32(data);
+    const extra = new Uint8Array((4 - (off + 30 + n.length) % 4) % 4);
+    const local = cat(u32(0x04034b50), u16(20, 0, 0, 0, 0x21), u32(crc, data.length, data.length), u16(n.length, extra.length), n, extra, data);
+    dir.push(cat(u32(0x02014b50), u16(20, 20, 0, 0, 0, 0x21), u32(crc, data.length, data.length), u16(n.length, 0, 0, 0, 0), u32(0, off), n));
+    body.push(local); off += local.length;
+  }
+  const cd = cat(...dir);
+  const eocd = cat(u32(0x06054b50), u16(0, 0, files.length, files.length), u32(cd.length, off), u16(0));
+  return [cat(...body), cd, eocd];
+}
+
+/* ---------- tanda tangan APK (skema v2) ---------- */
+function der(tag, ...a) {
+  const b = cat(...a), len = [];
+  if (b.length < 128) len.push(b.length);
+  else { for (let n = b.length; n; n >>= 8) len.unshift(n & 255); len.unshift(128 | len.length); }
+  return cat(u8(tag, ...len), b);
+}
+
+const b64 = b => btoa(Array.from(b, x => String.fromCharCode(x)).join(""));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const RSA = {name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"};
+
+// Kunci disimpan di browser supaya APK berikutnya bisa menimpa (update) yang lama
+async function signingKey() {
+  try {
+    const s = JSON.parse(localStorage.getItem("apkKey"));
+    if (s) return {priv: await crypto.subtle.importKey("pkcs8", unb64(s.priv), RSA, false, ["sign"]), pub: unb64(s.pub), cert: unb64(s.cert)};
+  } catch (e) {}
+  const k = await crypto.subtle.generateKey({...RSA, modulusLength: 2048, publicExponent: u8(1, 0, 1)}, true, ["sign", "verify"]);
+  const pub = new Uint8Array(await crypto.subtle.exportKey("spki", k.publicKey));
+  const alg = der(0x30, der(0x06, u8(0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x0b)), der(0x05));
+  const dn = der(0x30, der(0x31, der(0x30, der(0x06, u8(0x55,4,3)), der(0x0c, te.encode("WebAPK")))));
+  const validity = der(0x30, der(0x17, te.encode("250101000000Z")), der(0x18, te.encode("20750101000000Z")));
+  const tbs = der(0x30, der(0x02, u8(1)), alg, dn, validity, dn, pub);
+  const sig = new Uint8Array(await crypto.subtle.sign(RSA, k.privateKey, tbs));
+  const cert = der(0x30, tbs, alg, der(0x03, u8(0), sig));
+  try {
+    const priv = new Uint8Array(await crypto.subtle.exportKey("pkcs8", k.privateKey));
+    localStorage.setItem("apkKey", JSON.stringify({priv: b64(priv), pub: b64(pub), cert: b64(cert)}));
+  } catch (e) {}
+  return {priv: k.privateKey, pub, cert};
+}
+
+async function sign([body, cd, eocd]) {
+  const key = await signingKey(), chunks = [];
+  for (const part of [body, cd, eocd])
+    for (let i = 0; i < part.length; i += 1048576) {
+      const c = part.subarray(i, i + 1048576);
+      chunks.push(await sha256(cat(u8(0xa5), u32(c.length), c)));
+    }
+  const digest = await sha256(cat(u8(0x5a), u32(chunks.length), ...chunks));
+  const signed = cat(lp(lp(u32(0x0103), lp(digest))), lp(lp(key.cert)), lp());
+  const sig = new Uint8Array(await crypto.subtle.sign(RSA, key.priv, signed));
+  const v2 = lp(lp(lp(signed), lp(lp(u32(0x0103), lp(sig))), lp(key.pub)));
+  const pair = cat(u64(v2.length + 4), u32(0x7109871a), v2);
+  const size = u64(pair.length + 24);
+  const block = cat(size, pair, size, te.encode("APK Sig Block 42"));
+  const end = eocd.slice();
+  new DataView(end.buffer).setUint32(16, body.length + block.length, true);
+  return cat(body, block, cd, end);
+}
+
+/* ---------- ikon ---------- */
+const canvas = $("ikon"), g = canvas.getContext("2d");
+let foto = null;
+function gambarIkon() {
+  g.clearRect(0, 0, 192, 192);
+  if (foto) {
+    const s = Math.min(foto.naturalWidth, foto.naturalHeight);
+    g.drawImage(foto, (foto.naturalWidth - s) / 2, (foto.naturalHeight - s) / 2, s, s, 0, 0, 192, 192);
+  } else {
+    g.fillStyle = "#2457f5"; g.fillRect(0, 0, 192, 192);
+    g.fillStyle = "#fff"; g.font = "bold 100px system-ui"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText((Array.from($("nama").value.trim())[0] || "A").toUpperCase(), 96, 102);
+  }
+}
+$("nama").oninput = gambarIkon;
+$("foto").onchange = e => {
+  const f = e.target.files[0];
+  if (!f) { foto = null; return gambarIkon(); }
+  const img = new Image();
+  img.onload = () => { foto = img; gambarIkon(); URL.revokeObjectURL(img.src); };
+  img.onerror = () => { $("pesan").textContent = "Foto tidak bisa dibaca. Coba JPG atau PNG."; };
+  img.src = URL.createObjectURL(f);
+};
+gambarIkon();
+
+/* ---------- proses deploy ---------- */
+// Jeda singkat supaya tiap tahap sempat terlihat
+async function tahap(n) {
+  [...$("tahap").children].forEach((li, i) => li.className = i < n ? "selesai" : i === n ? "jalan" : "");
+  $("isi").style.width = Math.min(100, n * 25 + 10) + "%";
+  $("judul").textContent = n < 4 ? "File sedang dibungkus…" : "Selesai dibungkus";
+  await new Promise(r => setTimeout(r, 700));
+}
+if (/; wv\)|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent) || window.self !== window.top) $("awas").style.display = "block";
+
+/* ---------- buat APK ---------- */
+let lastUrl = null;
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  $("pesan").textContent = ""; $("hasil").style.display = "none";
+  try {
+    if (!window.crypto || !crypto.subtle) throw Error("Browser ini tidak bisa membungkus APK. Buka halaman ini di Chrome lewat link https://");
+    let link = $("url").value.trim();
+    const nama = $("nama").value.trim();
+    if (!link) throw Error("Isi link web dulu.");
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(link)) link = "https://" + link;
+    let u; try { u = new URL(link); } catch (x) { throw Error("Link tidak valid."); }
+    if (!/^https?:$/.test(u.protocol) || !u.hostname.includes(".")) throw Error("Pakai link web seperti https://contoh.com");
+    if (!nama) throw Error("Isi nama aplikasi dulu.");
+    $("buat").disabled = true; $("buat").textContent = "Deploying…";
+    $("proses").style.display = "block";
+    const mulai = tahap(0);
+    $("proses").scrollIntoView({behavior: "smooth"});
+    await mulai;
+
+    const hash = await sha256(te.encode(u.href));
+    const pkg = "com.webapk.a" + Array.from(hash.slice(0, 6), x => x.toString(16).padStart(2, "0")).join("");
+    const png = await new Promise(r => canvas.toBlob(r, "image/png"));
+    const icon = new Uint8Array(await png.arrayBuffer());
+    const page = '<!DOCTYPE html><meta charset="utf-8"><script>location.replace(' + JSON.stringify(u.href).replace(/</g, "\\u003c") + ')<\/script>';
+    const versi = Math.floor((Date.now() - Date.UTC(2025, 0, 1)) / 60000);
+
+    await tahap(1);
+    const paket = zip([
+      ["AndroidManifest.xml", manifest(pkg, nama, versi)],
+      ["classes.dex", unb64(DEX_B64)],
+      ["resources.arsc", resources(pkg)],
+      ["res/icon.png", icon],
+      ["assets/index.html", te.encode(page)],
+    ]);
+    await tahap(2);
+    const apk = await sign(paket);
+    await tahap(3);
+
+    if (lastUrl) URL.revokeObjectURL(lastUrl);
+    lastUrl = URL.createObjectURL(new Blob([apk], {type: "application/vnd.android.package-archive"}));
+    const file = (nama.replace(/[^\p{L}\p{N} _.-]/gu, "").trim() || "aplikasi") + ".apk";
+    $("unduh").href = lastUrl; $("unduh").download = file;
+    $("hIkon").src = canvas.toDataURL();
+    $("hNama").textContent = file;
+    $("hInfo").textContent = Math.max(1, Math.round(apk.length / 1024)) + " KB · " + u.hostname;
+    await tahap(4);
+    $("hasil").style.display = "block";
+    $("hasil").scrollIntoView({behavior: "smooth"});
+    $("unduh").click(); // kirim file otomatis
+  } catch (err) {
+    $("proses").style.display = "none";
+    $("pesan").textContent = err.message || "Gagal membuat APK.";
+  } finally {
+    $("buat").disabled = false; $("buat").textContent = "🚀 Deploy";
+  }
+};
+</script>
+</body>
+</html>
